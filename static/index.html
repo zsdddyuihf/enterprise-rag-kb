@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>企业知识库智能问答</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: "PingFang SC","Microsoft YaHei",sans-serif; background:#0f1420; color:#e6ebf5; height:100vh; display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:14px; padding:14px 20px; background:#161e30; border-bottom:1px solid #24304d; }
+  header h1 { font-size:18px; letter-spacing:.5px; }
+  .badge { font-size:12px; color:#8fb3ff; border:1px solid #33508f; border-radius:20px; padding:3px 10px; }
+  header .spacer { flex:1; }
+  #status { font-size:12px; color:#93a4c4; }
+  button { background:#2563eb; color:#fff; border:0; border-radius:8px; padding:8px 16px; cursor:pointer; font-size:14px; }
+  button:hover { background:#1d4ed8; }
+  button.ghost { background:transparent; border:1px solid #33508f; color:#bcd2ff; }
+  main { flex:1; display:grid; grid-template-columns:300px 1fr 360px; min-height:0; }
+  aside, section.panel { padding:16px; overflow-y:auto; }
+  aside { background:#131a2a; border-right:1px solid #24304d; }
+  aside h2, section.panel h2 { font-size:14px; color:#93a4c4; margin-bottom:12px; }
+  .doc { background:#1a2438; border:1px solid #28365a; border-radius:10px; padding:10px 12px; margin-bottom:10px; }
+  .doc .name { font-size:13px; word-break:break-all; }
+  .doc .meta { font-size:12px; color:#7d8fb3; margin-top:4px; display:flex; justify-content:space-between; }
+  .doc .del { color:#f87171; cursor:pointer; background:none; padding:0; font-size:12px; }
+  #uploadBox { border:1.5px dashed #33508f; border-radius:10px; padding:18px 10px; text-align:center; color:#93a4c4; font-size:13px; cursor:pointer; margin-bottom:14px; }
+  #uploadBox:hover { border-color:#2563eb; color:#bcd2ff; }
+  #chat { display:flex; flex-direction:column; min-height:0; }
+  #messages { flex:1; overflow-y:auto; padding:20px; }
+  .msg { max-width:82%; padding:12px 16px; border-radius:14px; margin-bottom:14px; line-height:1.7; font-size:14.5px; white-space:pre-wrap; word-break:break-word; }
+  .msg.user { background:#2563eb; margin-left:auto; border-bottom-right-radius:4px; }
+  .msg.bot { background:#1a2438; border:1px solid #28365a; border-bottom-left-radius:4px; }
+  .msg .tag { font-size:11px; color:#fbbf24; display:block; margin-bottom:6px; }
+  #inputBar { display:flex; gap:10px; padding:14px 20px; border-top:1px solid #24304d; background:#131a2a; }
+  #question { flex:1; background:#0f1420; border:1px solid #33508f; border-radius:10px; color:#e6ebf5; padding:11px 14px; font-size:14.5px; outline:none; }
+  section.panel { background:#131a2a; border-left:1px solid #24304d; }
+  .hit { background:#1a2438; border:1px solid #28365a; border-radius:10px; padding:12px; margin-bottom:10px; font-size:13px; line-height:1.65; }
+  .hit .src { color:#8fb3ff; font-size:12px; margin-bottom:6px; display:flex; justify-content:space-between; gap:8px; }
+  .score { color:#34d399; font-variant-numeric:tabular-nums; }
+  .empty { color:#64769c; font-size:13px; line-height:1.8; }
+  dialog { background:#161e30; color:#e6ebf5; border:1px solid #33508f; border-radius:14px; padding:24px; width:440px; max-width:92vw; }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  dialog h3 { margin-bottom:16px; font-size:16px; }
+  dialog label { display:block; font-size:13px; color:#93a4c4; margin:12px 0 5px; }
+  dialog input { width:100%; background:#0f1420; border:1px solid #33508f; border-radius:8px; color:#e6ebf5; padding:9px 12px; font-size:14px; }
+  dialog .row { display:flex; gap:10px; justify-content:flex-end; margin-top:20px; }
+  .hint { font-size:12px; color:#64769c; line-height:1.7; margin-top:10px; }
+  @media (max-width:1000px){ main{grid-template-columns:1fr;} aside,section.panel{display:none;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>企业知识库智能问答</h1>
+  <span class="badge">RAG · 混合模式</span>
+  <span class="spacer"></span>
+  <span id="status">加载中…</span>
+  <button class="ghost" onclick="openSettings()">设置</button>
+</header>
+<main>
+  <aside>
+    <h2>知识库</h2>
+    <div style="display:flex;gap:8px;margin-bottom:12px">
+      <select id="kbSelect" onchange="switchKb()" style="flex:1;background:#0f1420;border:1px solid #33508f;border-radius:8px;color:#e6ebf5;padding:8px"></select>
+      <button class="ghost" onclick="newKb()">新建</button>
+      <button class="ghost" onclick="delKb()">删库</button>
+    </div>
+    <h2>知识库文档（点文档看切片）</h2>
+    <div id="uploadBox" onclick="document.getElementById('file').click()">
+      点击上传文档<br>PDF / Word / Excel / CSV / TXT / Markdown
+    </div>
+    <input type="file" id="file" hidden accept=".pdf,.docx,.xlsx,.csv,.txt,.md,.markdown">
+    <div id="docList"></div>
+  </aside>
+
+  <div id="chat">
+    <div id="messages">
+      <div class="msg bot">你好，我是企业知识库智能问答助手。文档向量化在本地完成，回答附引用出处。试试问：「2025届毕业生能报考吗？」或「密码多久更换一次？」</div>
+    </div>
+    <div id="inputBar">
+      <input id="question" placeholder="输入问题，回车发送…" autocomplete="off">
+      <button class="ghost" onclick="clearHistory()">清空历史</button>
+      <button class="ghost" onclick="hitTest()">命中测试</button>
+      <button onclick="ask()">提问</button>
+    </div>
+  </div>
+
+  <section class="panel">
+    <h2>检索命中 / 引用溯源</h2>
+    <div id="hits"><p class="empty">提问后，这里展示检索到的原文片段、来源章节与相似度分数。先看检索质量，再看生成回答——这是 RAG 的命门。</p></div>
+  </section>
+</main>
+
+<dialog id="settingsDlg">
+  <h3>大模型设置（生成层）</h3>
+  <label>接口地址 Base URL（OpenAI 兼容协议）</label>
+  <input id="s_base" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1">
+  <label>API Key（仅存本地，不上传）</label>
+  <input id="s_key" type="password" placeholder="sk-…">
+  <label>模型名称</label>
+  <input id="s_model" placeholder="qwen4-max / deepseek-chat / 本地 Ollama 模型名">
+  <label>检索片段数 Top-K</label>
+  <input id="s_topk" type="number" min="1" max="20">
+  <label>相关性阈值（0~1，低于此且关键词未命中的片段被过滤，防硬编）</label>
+  <input id="s_threshold" type="number" min="0" max="1" step="0.05">
+  <p class="hint">混合模式：文档向量化始终在本地；生成可走云端 API，也可填 http://localhost:11434/v1 切到本地 Ollama 实现全离线。</p>
+  <div class="row">
+    <button class="ghost" onclick="settingsDlg.close()">取消</button>
+    <button onclick="saveSettings()">保存</button>
+  </div>
+</dialog>
+
+<dialog id="chunkDlg" style="width:720px">
+  <h3 id="chunkTitle">切片预览</h3>
+  <div id="chunkList" style="max-height:60vh;overflow-y:auto"></div>
+  <div class="row"><button onclick="chunkDlg.close()">关闭</button></div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+let currentKb = 'default';
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function refresh() {
+  const [st, docs, kbs] = await Promise.all([
+    fetch('/api/status').then(r => r.json()),
+    fetch('/api/documents?kb_id=' + currentKb).then(r => r.json()),
+    fetch('/api/kbs').then(r => r.json()),
+  ]);
+  $('kbSelect').innerHTML = kbs.kbs.map(k =>
+    `<option value="${k.kb_id}" ${k.kb_id===currentKb?'selected':''}>${esc(k.name)}（${k.documents} 文档）</option>`).join('');
+  $('status').textContent =
+    `${st.documents} 份文档 · ${st.chunks} 个切片 · 向量化 ${st.embed_mode} · ` +
+    (st.llm_configured ? `生成 ${st.llm_model}` : '生成未配置 Key');
+  $('docList').innerHTML = docs.documents.length
+    ? docs.documents.map(d => `
+      <div class="doc" onclick="previewChunks('${d.doc_id}')" style="cursor:pointer" title="点击看切片">
+        <div class="name">${esc(d.name)}</div>
+        <div class="meta"><span>${d.chunks} 切片 · ${d.chars} 字</span>
+        <button class="del" onclick="event.stopPropagation();delDoc('${d.doc_id}')">删除</button></div>
+      </div>`).join('')
+    : '<p class="empty">暂无文档，上传或重启服务加载示例文档。</p>';
+}
+
+async function delDoc(id) {
+  await fetch('/api/documents/' + id, {method:'DELETE'});
+  refresh();
+}
+
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const fd = new FormData(); fd.append('file', f); fd.append('kb_id', currentKb);
+  const r = await fetch('/api/documents', {method:'POST', body:fd});
+  const d = await r.json();
+  addMsg('bot', r.ok ? `已入库《${d.name}》，切分为 ${d.chunks} 个片段并完成本地向量化。`
+                     : '上传失败：' + (d.detail || '未知错误'));
+  e.target.value = ''; refresh();
+});
+
+function addMsg(role, text, tag) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  div.innerHTML = (tag ? `<span class="tag">${esc(tag)}</span>` : '') + esc(text);
+  $('messages').appendChild(div);
+  $('messages').scrollTop = $('messages').scrollHeight;
+  return div;
+}
+
+function renderHits(hits) {
+  $('hits').innerHTML = hits && hits.length
+    ? hits.map((h, i) => `
+      <div class="hit">
+        <div class="src"><span>[${i+1}] 《${esc(h.doc_name)}》${h.heading ? ' · ' + esc(h.heading) : ''}</span>
+        <span class="score" title="向量 ${h.vector_score} · BM25 ${h.bm25_score}">${h.score.toFixed(3)}</span></div>
+        <div>${esc(h.text)}</div>
+      </div>`).join('')
+    : '<p class="empty">未检索到相关片段。</p>';
+}
+
+async function ask() {
+  const q = $('question').value.trim(); if (!q) return;
+  $('question').value = '';
+  addMsg('user', q);
+  const pending = addMsg('bot', '');
+  let text = '';
+  try {
+    const resp = await fetch('/api/chat/stream', {method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({question: q, kb_id: currentKb})});
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, {stream:true});
+      const lines = buf.split('\n'); buf = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (data === '[DONE]') continue;
+        const ev = JSON.parse(data);
+        if (ev.type === 'hits') renderHits(ev.hits);
+        if (ev.type === 'delta') { text += ev.text; pending.textContent = text; }
+      }
+      $('messages').scrollTop = $('messages').scrollHeight;
+    }
+    if (!text) pending.textContent = '（无回答）';
+  } catch (err) { pending.textContent = '请求失败：' + err; }
+}
+
+async function hitTest() {
+  const q = $('question').value.trim(); if (!q) return;
+  const d = await fetch('/api/search', {method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({question: q, kb_id: currentKb})}).then(r => r.json());
+  renderHits(d.hits);
+  addMsg('bot', `命中测试完成：共检索到 ${d.hits.length} 个片段，右侧为原文与相似度。`);
+}
+
+$('question').addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
+
+async function openSettings() {
+  const s = await fetch('/api/settings').then(r => r.json());
+  $('s_base').value = s.base_url; $('s_key').value = s.api_key;
+  $('s_model').value = s.model; $('s_topk').value = s.top_k; $('s_threshold').value = s.threshold ?? 0.35;
+  $('settingsDlg').showModal();
+}
+
+async function saveSettings() {
+  await fetch('/api/settings', {method:'PUT',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({base_url:$('s_base').value.trim(), api_key:$('s_key').value.trim(),
+      model:$('s_model').value.trim(), top_k:parseInt($('s_topk').value) || 5, threshold:parseFloat($('s_threshold').value) || 0.35})});
+  $('settingsDlg').close(); refresh();
+  addMsg('bot', '设置已保存到本地。');
+}
+
+async function switchKb(){ currentKb = $('kbSelect').value; refresh(); }
+async function newKb(){
+  const name = prompt('新知识库名称（如：人事制度 / 项目文档）'); if(!name) return;
+  const kb = await fetch('/api/kbs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})}).then(r=>r.json());
+  currentKb = kb.kb_id; refresh(); addMsg('bot', '已创建知识库「'+name+'」，上传的文档将进入这个库。');
+}
+async function delKb(){
+  if(currentKb==='default'){ alert('默认知识库不能删'); return; }
+  if(!confirm('删除当前知识库及其全部文档？')) return;
+  await fetch('/api/kbs/'+currentKb,{method:'DELETE'}); currentKb='default'; refresh();
+}
+async function previewChunks(id){
+  const d = await fetch('/api/documents/'+id+'/chunks').then(r=>r.json());
+  $('chunkTitle').textContent = '切片预览 · 《'+d.name+'》共 '+d.chunks.length+' 片';
+  $('chunkList').innerHTML = d.chunks.map(c=>`
+    <div class="hit"><div class="src"><span>#${c.index+1}${c.heading?' · '+esc(c.heading):''}</span><span class="score">${c.chars} 字</span></div>
+    <div>${esc(c.text)}</div></div>`).join('') || '<p class="empty">无切片</p>';
+  $('chunkDlg').showModal();
+}
+async function clearHistory(){
+  await fetch('/api/history',{method:'DELETE'});
+  $('messages').innerHTML=''; addMsg('bot','对话历史已清空。');
+}
+async function loadHistory(){
+  const d = await fetch('/api/history').then(r=>r.json());
+  for(const t of d.history){ addMsg('user', t.question); addMsg('bot', t.answer); }
+}
+refresh(); loadHistory();
+</script>
+</body>
+</html>
