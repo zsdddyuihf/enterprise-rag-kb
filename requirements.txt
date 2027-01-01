@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+httpx
+numpy
+pypdf
+python-docx
+python-multipart
+sentence-transformers
+fastembed
+pdfplumber
+openpyxl
